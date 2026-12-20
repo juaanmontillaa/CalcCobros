@@ -1,0 +1,40 @@
+const assert=require('node:assert/strict');
+const C=require('../core.js');
+const today='2026-12-20';
+const item=(id,type,amount,date,status='pending',active=true)=>({id,name:id,type,amount,date,status,active,category:'Sin categoría'});
+let state=C.normalizeState({initialBalance:13,items:[
+  {id:'a',name:'Cobro antiguo',type:'income',amount:172,active:true,date:today},
+  {id:'b',name:'Pago antiguo',type:'expense',amount:192,active:true,date:today}
+]},today);
+assert.equal(state.version,2);assert.equal(state.items[0].status,'pending');
+assert.equal(C.calculate(state,today).estimated,-700);assert.equal(C.calculate(state,today).actual,1300);
+state.items[0].status='done';state.items[1].status='done';
+assert.equal(C.calculate(state,today).actual,-700);assert.equal(C.calculate(state,today).weekly,19200);
+state.items[1].active=false;assert.equal(C.calculate(state,today).estimated,18500);
+state=C.emptyState();
+state.initialBalance=10;
+state.items=[item('x','income',0.1,today,'done'),item('y','income',0.2,today,'done'),item('z','expense',2.4,'2026-12-25'),item('w','expense',1.01,'2026-12-13','done'),item('q','expense',4,'2026-12-14','done'),item('r','expense',6,'2026-11-30','done'),item('s','expense',100,today,'done',false)];
+let sum=C.calculate(state,today);
+assert.equal(sum.actual,-71);assert.equal(sum.estimated,-311);assert.equal(sum.weekly,400);assert.equal(sum.monthly,501);
+assert.equal(C.totals(C.monthlyItems(state.items,2026,11,'done',today)).expense,501);
+assert.equal(C.totals(C.monthlyItems(state.items,2026,11,'all',today)).expense,741);
+assert.equal(C.parseDate('2026-02-29'),null);assert.ok(C.parseDate('2028-02-29'));
+assert.equal(C.offsetDays('2027-01-01',-6),'2026-12-26');
+const rule={id:'monthly',name:'Cuota',type:'expense',amount:12.34,category:'Suscripciones',frequency:'monthly',startDate:'2026-01-31',nextIndex:1};
+assert.equal(C.recurrenceDate(rule,1),'2026-02-28');assert.equal(C.recurrenceDate(rule,2),'2026-03-31');
+assert.equal(C.recurrenceDate({...rule,startDate:'2024-02-29',frequency:'yearly'},1),'2025-02-28');
+assert.equal(C.recurrenceDate({...rule,startDate:'2026-12-28',frequency:'weekly'},1),'2027-01-04');
+state=C.emptyState();state.rules=[rule];
+state.items=[{...item('monthly:0','expense',12.34,'2026-01-31'),seriesId:'monthly'}];
+assert.equal(C.generateRecurring(state,'2026-03-09'),2);
+assert.deepEqual(state.items.map(x=>x.date),['2026-01-31','2026-02-28','2026-03-31']);
+assert.equal(C.generateRecurring(state,'2026-03-09'),0);
+state.items=state.items.filter(x=>x.id!=='monthly:2');
+assert.equal(C.generateRecurring(state,'2026-03-09'),0);
+assert.equal(C.generateRecurring(state,'2026-03-31'),1);
+assert.equal(state.items.at(-1).date,'2026-04-30');
+assert.deepEqual(C.normalizeState(JSON.parse(JSON.stringify(state)),today),state);
+assert.throws(()=>C.normalizeState({initialBalance:0,items:[{...item('bad','expense',-1,today),amount:-1}]}));
+assert.throws(()=>C.normalizeState({initialBalance:0,items:[item('dup','income',1,today),item('dup','expense',1,today)]}));
+assert.throws(()=>C.normalizeState({initialBalance:0,items:[item('date','income',1,'2026-02-31')]}));
+console.log('PASS: migration, cents, balances, periods, exclusions, dates, recurrence, deduplication, JSON round-trip and invalid inputs.');

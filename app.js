@@ -1,602 +1,436 @@
 (function () {
-  const STORAGE_KEY = 'calculadora_cobros_pagos_v1';
+  'use strict';
+  const C = window.CobrosCore;
+  const STORAGE_KEY = 'calculadora_cobros_pagos_v1'; // Conserva los datos de la versión anterior.
   const THEME_KEY = 'calculadora_theme_v1';
+  const $ = id => document.getElementById(id);
+  const $$ = selector => [...document.querySelectorAll(selector)];
+  const setText = (id,value) => { $(id).textContent=value; };
+  const now = new Date();
+  let currentTab = 'Movements', currentFilter = 'all', calMode = 'all', statsMode = 'done';
+  let calYear=now.getFullYear(),calMonth=now.getMonth(),statsYear=calYear,statsMonth=calMonth;
+  let selectedDate=C.todayISO(), selectedType='income', editingId=null, lastFocus=null, openedSheet=null;
+  let confirmAction=null, toastTimer=null, storageBlocked=false, migrated=false;
+  let lastDay=C.todayISO();
+  let state=loadState();
+  const money=C.money;
 
-  function getTodayISO() {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
+  function warning(message) {
+    setText('storageWarning',message);
+    $('storageWarning').classList.remove('hidden');
   }
-
-  const DEFAULT_INITIAL_BALANCE = 13;
-  const DEFAULT_ITEMS = [
-    { id: '1', name: 'Blabla Jairo', type: 'income', amount: 12, active: true, date: getTodayISO() },
-    { id: '2', name: 'Decimo', type: 'expense', amount: 20, active: true, date: getTodayISO() },
-    { id: '3', name: 'Jaleo', type: 'income', amount: 40, active: true, date: getTodayISO() },
-    { id: '4', name: 'abuela', type: 'income', amount: 50, active: true, date: getTodayISO() },
-    { id: '5', name: 'cena palomar', type: 'expense', amount: 20, active: true, date: getTodayISO() },
-    { id: '6', name: 'nochebuena', type: 'expense', amount: 20, active: true, date: getTodayISO() },
-    { id: '7', name: 'nochevieja', type: 'expense', amount: 20, active: true, date: getTodayISO() },
-    { id: '8', name: 'reyes', type: 'income', amount: 70, active: true, date: getTodayISO() },
-    { id: '9', name: 'costal', type: 'expense', amount: 52, active: true, date: getTodayISO() },
-    { id: '10', name: 'pokemon', type: 'expense', amount: 60, active: true, date: getTodayISO() }
-  ];
-
-  let state = loadState();
-  let currentFilter = 'all';
-  let selectedNewType = 'income';
-  let toastTimer = null;
-
-  const MIN_CAL_YEAR = 2026;
-  const MIN_CAL_MONTH = 11; // Diciembre (0-indexado)
-  let calYear = 2026;
-  let calMonth = 11;
-  let selectedDateISO = getTodayISO();
-
-  const viewMovements = document.getElementById('viewMovements');
-  const viewCalendar = document.getElementById('viewCalendar');
-  const tabMovements = document.getElementById('tabMovements');
-  const tabCalendar = document.getElementById('tabCalendar');
-
-  const calPrevBtn = document.getElementById('calPrevBtn');
-  const calNextBtn = document.getElementById('calNextBtn');
-  const calMonthTitle = document.getElementById('calMonthTitle');
-  const calMonthExpense = document.getElementById('calMonthExpense');
-  const calMonthIncome = document.getElementById('calMonthIncome');
-  const calMonthNet = document.getElementById('calMonthNet');
-  const calGrid = document.getElementById('calGrid');
-  const calSelectedDayLabel = document.getElementById('calSelectedDayLabel');
-  const dayExpenseTotal = document.getElementById('dayExpenseTotal');
-  const dayIncomeTotal = document.getElementById('dayIncomeTotal');
-  const calDayList = document.getElementById('calDayList');
-  const calWeeksList = document.getElementById('calWeeksList');
-
-  const initialBalanceInput = document.getElementById('initialBalanceInput');
-  const totalIncomeEl = document.getElementById('totalIncome');
-  const totalExpenseEl = document.getElementById('totalExpense');
-  const finalBalanceEl = document.getElementById('finalBalance');
-  const weeklyExpenseEl = document.getElementById('weeklyExpense');
-  const monthlyExpenseEl = document.getElementById('monthlyExpense');
-  const currentMonthNameEl = document.getElementById('currentMonthName');
-  const itemsListEl = document.getElementById('itemsList');
-  const visibleCountLabel = document.getElementById('visibleCountLabel');
-  const resetBtn = document.getElementById('resetBtn');
-  const themeToggleBtn = document.getElementById('themeToggle');
-  const segBtns = document.querySelectorAll('.seg-btn');
-  const toastEl = document.getElementById('toast');
-
-  const openSheetBtn = document.getElementById('openSheetBtn');
-  const sheetBackdrop = document.getElementById('sheetBackdrop');
-  const sheet = document.getElementById('sheet');
-  const resetSheet = document.getElementById('resetSheet');
-  const confirmResetBtn = document.getElementById('confirmResetBtn');
-  const cancelResetBtn = document.getElementById('cancelResetBtn');
-
-  const addForm = document.getElementById('addForm');
-  const newConceptInput = document.getElementById('newConcept');
-  const newAmountInput = document.getElementById('newAmount');
-  const newDateInput = document.getElementById('newDate');
-  const typeChoices = document.querySelectorAll('.type-choice');
-
-  function formatCurrency(value, showPlus = false) {
-    const formatted = Math.abs(value).toLocaleString('es-ES', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    });
-    if (value < 0) return `-${formatted} €`;
-    if (value > 0 && showPlus) return `+${formatted} €`;
-    return `${formatted} €`;
-  }
-
-  function formatShortDate(iso) {
-    if (!iso) return '';
-    const parts = iso.split('-');
-    if (parts.length !== 3) return iso;
-    const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-    return d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' });
-  }
-
   function loadState() {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (typeof parsed.initialBalance === 'number' && Array.isArray(parsed.items)) {
-          const today = getTodayISO();
-          parsed.items = parsed.items.map((item) => ({
-            ...item,
-            date: item.date || today
-          }));
-          return parsed;
-        }
-      }
-    } catch (err) {}
-    return {
-      initialBalance: DEFAULT_INITIAL_BALANCE,
-      items: DEFAULT_ITEMS.map((item) => ({ ...item }))
-    };
+      const raw=localStorage.getItem(STORAGE_KEY);
+      if (!raw) return C.emptyState();
+      const parsed=JSON.parse(raw);
+      const clean=C.normalizeState(parsed);
+      migrated=parsed.version!==2;
+      return clean;
+    } catch (error) {
+      storageBlocked=true;
+      warning('No se han podido leer los datos guardados. Se muestran datos vacíos sin sobrescribir los anteriores. Puedes importar una copia válida.');
+      return C.emptyState();
+    }
   }
-
   function saveState() {
+    if (storageBlocked) {
+      warning('Guardado desactivado para proteger los datos anteriores. Exporta una copia de los cambios o importa una copia válida.');
+      return false;
+    }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (err) {}
-  }
-
-  function showToast(msg) {
-    toastEl.textContent = msg;
-    toastEl.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
-  }
-
-  function initTheme() {
-    const saved = localStorage.getItem(THEME_KEY);
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const theme = saved || (prefersDark ? 'dark' : 'light');
-    document.documentElement.setAttribute('data-theme', theme);
-  }
-
-  themeToggleBtn.addEventListener('click', () => {
-    const current = document.documentElement.getAttribute('data-theme');
-    const next = current === 'dark' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', next);
-    localStorage.setItem(THEME_KEY, next);
-  });
-
-  function openAddSheet() {
-    newDateInput.value = !viewCalendar.classList.contains('hidden') ? selectedDateISO : getTodayISO();
-    sheetBackdrop.classList.add('open');
-    sheet.classList.add('open');
-    setTimeout(() => newConceptInput.focus(), 250);
-  }
-
-  function openResetSheet() {
-    sheetBackdrop.classList.add('open');
-    resetSheet.classList.add('open');
-  }
-
-  function closeAllSheets() {
-    sheetBackdrop.classList.remove('open');
-    sheet.classList.remove('open');
-    resetSheet.classList.remove('open');
-    newConceptInput.blur();
-    newAmountInput.blur();
-  }
-
-  openSheetBtn.addEventListener('click', openAddSheet);
-  resetBtn.addEventListener('click', openResetSheet);
-  cancelResetBtn.addEventListener('click', closeAllSheets);
-  sheetBackdrop.addEventListener('click', closeAllSheets);
-
-  confirmResetBtn.addEventListener('click', () => {
-    state = {
-      initialBalance: 0,
-      items: []
-    };
-    initialBalanceInput.value = 0;
-    saveState();
-    updateSummary();
-    renderList();
-    renderCalendar();
-    closeAllSheets();
-    showToast('Todo borrado (Saldo inicial: 0 €)');
-  });
-
-  typeChoices.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      typeChoices.forEach((b) => b.classList.remove('active', 'income', 'expense'));
-      selectedNewType = btn.dataset.type;
-      btn.classList.add('active', selectedNewType);
-    });
-  });
-
-  function updateSummary() {
-    let totalIncome = 0;
-    let totalExpense = 0;
-    let weeklyExpense = 0;
-    let monthlyExpense = 0;
-
-    const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const sevenDaysAgo = new Date(todayStart);
-    sevenDaysAgo.setDate(todayStart.getDate() - 6);
-
-    const monthLabel = now.toLocaleDateString('es-ES', { month: 'long' });
-    currentMonthNameEl.textContent = monthLabel.charAt(0).toUpperCase() + monthLabel.slice(1);
-
-    state.items.forEach((item) => {
-      if (!item.active) return;
-      const amt = Number(item.amount) || 0;
-      if (item.type === 'income') {
-        totalIncome += amt;
-      } else {
-        totalExpense += amt;
-        if (item.date) {
-          const [y, m, d] = item.date.split('-').map(Number);
-          const itemDate = new Date(y, m - 1, d);
-          if (itemDate >= sevenDaysAgo && itemDate <= todayStart) {
-            weeklyExpense += amt;
-          }
-          if (y === now.getFullYear() && m - 1 === now.getMonth()) {
-            monthlyExpense += amt;
-          }
-        }
-      }
-    });
-
-    const finalBalance = (Number(state.initialBalance) || 0) + totalIncome - totalExpense;
-
-    totalIncomeEl.textContent = formatCurrency(totalIncome, true);
-    totalExpenseEl.textContent = totalExpense === 0 ? '0,00 €' : formatCurrency(-totalExpense);
-    weeklyExpenseEl.textContent = formatCurrency(weeklyExpense);
-    monthlyExpenseEl.textContent = formatCurrency(monthlyExpense);
-    finalBalanceEl.textContent = formatCurrency(finalBalance, true);
-    finalBalanceEl.className = `hero-balance ${finalBalance >= 0 ? 'positive' : 'negative'}`;
-
-    if (!viewCalendar.classList.contains('hidden')) {
-      renderCalendar();
-    }
-  }
-
-  function switchTab(tab) {
-    if (tab === 'calendar') {
-      viewMovements.classList.add('hidden');
-      viewCalendar.classList.remove('hidden');
-      tabMovements.classList.remove('active');
-      tabCalendar.classList.add('active');
-      renderCalendar();
-    } else {
-      viewCalendar.classList.add('hidden');
-      viewMovements.classList.remove('hidden');
-      tabCalendar.classList.remove('active');
-      tabMovements.classList.add('active');
-    }
-  }
-
-  tabMovements.addEventListener('click', () => switchTab('movements'));
-  tabCalendar.addEventListener('click', () => switchTab('calendar'));
-
-  function toISO(y, m, d) {
-    return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-  }
-
-  function formatCompactNeg(val) {
-    const rounded = Math.round(val * 100) / 100;
-    const num = Number.isInteger(rounded) ? rounded : rounded.toFixed(1);
-    return `-${num}€`;
-  }
-
-  function renderCalendar() {
-    const monthDate = new Date(calYear, calMonth, 1);
-    const label = monthDate.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
-    calMonthTitle.textContent = label.charAt(0).toUpperCase() + label.slice(1);
-
-    calPrevBtn.disabled = calYear === MIN_CAL_YEAR && calMonth === MIN_CAL_MONTH;
-
-    const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
-    const firstDayIdx = (monthDate.getDay() + 6) % 7;
-    const todayISO = getTodayISO();
-
-    const dayMap = {};
-    let monthIncome = 0;
-    let monthExpense = 0;
-
-    state.items.forEach((item) => {
-      if (!item.active || !item.date) return;
-      const [y, m, d] = item.date.split('-').map(Number);
-      if (y === calYear && m - 1 === calMonth) {
-        const amt = Number(item.amount) || 0;
-        if (!dayMap[item.date]) dayMap[item.date] = { income: 0, expense: 0, items: [] };
-        dayMap[item.date].items.push(item);
-        if (item.type === 'income') {
-          dayMap[item.date].income += amt;
-          monthIncome += amt;
-        } else {
-          dayMap[item.date].expense += amt;
-          monthExpense += amt;
-        }
-      }
-    });
-
-    const monthNet = monthIncome - monthExpense;
-    calMonthExpense.textContent = monthExpense === 0 ? '0,00 €' : formatCurrency(-monthExpense);
-    calMonthIncome.textContent = formatCurrency(monthIncome, true);
-    calMonthNet.textContent = formatCurrency(monthNet, true);
-    calMonthNet.style.color = monthNet > 0 ? 'var(--green)' : monthNet < 0 ? 'var(--red)' : 'var(--text)';
-
-    calGrid.innerHTML = '';
-    for (let i = 0; i < firstDayIdx; i++) {
-      const empty = document.createElement('div');
-      empty.className = 'cal-day empty';
-      calGrid.appendChild(empty);
-    }
-
-    for (let day = 1; day <= daysInMonth; day++) {
-      const iso = toISO(calYear, calMonth, day);
-      const info = dayMap[iso];
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'cal-day';
-      if (iso === todayISO) btn.classList.add('today');
-      if (iso === selectedDateISO) btn.classList.add('selected');
-
-      const num = document.createElement('span');
-      num.className = 'cal-day-num';
-      num.textContent = day;
-      btn.appendChild(num);
-
-      if (info) {
-        if (info.expense > 0) {
-          const badge = document.createElement('span');
-          badge.className = 'cal-day-badge';
-          badge.textContent = formatCompactNeg(info.expense);
-          btn.appendChild(badge);
-        } else if (info.income > 0) {
-          const dot = document.createElement('span');
-          dot.className = 'cal-day-dot';
-          btn.appendChild(dot);
-        }
-      }
-
-      btn.addEventListener('click', () => {
-        selectedDateISO = iso;
-        renderCalendar();
-      });
-
-      calGrid.appendChild(btn);
-    }
-
-    renderDayDetail(selectedDateISO, dayMap);
-
-    calWeeksList.innerHTML = '';
-    const shortMonth = monthDate.toLocaleDateString('es-ES', { month: 'short' });
-    let currentStart = 1;
-    let weekNum = 1;
-
-    while (currentStart <= daysInMonth) {
-      const offset = weekNum === 1 ? firstDayIdx : 0;
-      const daysInThisWeek = 7 - offset;
-      const currentEnd = Math.min(daysInMonth, currentStart + daysInThisWeek - 1);
-
-      let wIncome = 0;
-      let wExpense = 0;
-      for (let d = currentStart; d <= currentEnd; d++) {
-        const info = dayMap[toISO(calYear, calMonth, d)];
-        if (info) {
-          wIncome += info.income;
-          wExpense += info.expense;
-        }
-      }
-
-      const row = document.createElement('div');
-      row.className = 'week-row';
-      row.innerHTML = `
-        <div class="week-info">
-          <span class="week-title">Semana ${weekNum}</span>
-          <span class="week-range">${currentStart} – ${currentEnd} ${shortMonth}</span>
-        </div>
-        <div class="week-amounts">
-          <span style="color:var(--red)">${wExpense === 0 ? '0,00 €' : formatCurrency(-wExpense)}</span>
-          <span style="color:var(--green)">${formatCurrency(wIncome, true)}</span>
-        </div>
-      `;
-      calWeeksList.appendChild(row);
-
-      currentStart = currentEnd + 1;
-      weekNum++;
-    }
-  }
-
-  function renderDayDetail(iso, dayMap) {
-    calSelectedDayLabel.textContent = formatShortDate(iso);
-    const info = dayMap[iso] || { income: 0, expense: 0, items: [] };
-    dayExpenseTotal.textContent = info.expense === 0 ? '0,00 €' : formatCurrency(-info.expense);
-    dayIncomeTotal.textContent = formatCurrency(info.income, true);
-
-    calDayList.innerHTML = '';
-    if (info.items.length === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'empty-state';
-      empty.textContent = 'Sin movimientos registrados este día.';
-      calDayList.appendChild(empty);
-      return;
-    }
-
-    info.items.forEach((item) => {
-      const row = document.createElement('div');
-      row.className = 'cal-movement-row';
-      const isInc = item.type === 'income';
-      const amtText = isInc ? formatCurrency(item.amount, true) : formatCurrency(-item.amount);
-      row.innerHTML = `
-        <span class="cal-movement-name">${item.name}</span>
-        <span class="cal-movement-amt" style="color:${isInc ? 'var(--green)' : 'var(--red)'}">${amtText}</span>
-      `;
-      calDayList.appendChild(row);
-    });
-  }
-
-  calPrevBtn.addEventListener('click', () => {
-    if (calYear === MIN_CAL_YEAR && calMonth === MIN_CAL_MONTH) return;
-    calMonth--;
-    if (calMonth < 0) {
-      calMonth = 11;
-      calYear--;
-    }
-    selectedDateISO = toISO(calYear, calMonth, 1);
-    renderCalendar();
-  });
-
-  calNextBtn.addEventListener('click', () => {
-    calMonth++;
-    if (calMonth > 11) {
-      calMonth = 0;
-      calYear++;
-    }
-    selectedDateISO = toISO(calYear, calMonth, 1);
-    renderCalendar();
-  });
-
-  function renderList() {
-    const filtered = state.items.filter((item) => {
-      if (currentFilter === 'income') return item.type === 'income';
-      if (currentFilter === 'expense') return item.type === 'expense';
+      localStorage.setItem(STORAGE_KEY,JSON.stringify(state));
+      $('storageWarning').classList.add('hidden');
       return true;
-    });
-
-    visibleCountLabel.textContent = `${filtered.length} ${filtered.length === 1 ? 'elemento' : 'elementos'}`;
-    itemsListEl.innerHTML = '';
-
-    if (filtered.length === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'empty-state';
-      empty.textContent = 'No hay movimientos en esta vista.';
-      itemsListEl.appendChild(empty);
-      return;
+    } catch(error) {
+      warning('No se han podido guardar los cambios en el dispositivo. Exporta una copia JSON antes de salir.');
+      return false;
     }
-
-    filtered.forEach((item) => {
-      const row = document.createElement('div');
-      row.className = `item-row${item.active ? '' : ' inactive'}`;
-
-      const checkBtn = document.createElement('button');
-      checkBtn.type = 'button';
-      checkBtn.className = `check-btn ${item.active ? `checked ${item.type}` : ''}`;
-      checkBtn.ariaLabel = item.active ? 'Desactivar' : 'Activar';
-      checkBtn.innerHTML = item.active
-        ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
-        : '';
-      checkBtn.addEventListener('click', () => {
-        item.active = !item.active;
-        saveState();
-        updateSummary();
-        renderList();
-      });
-
-      const body = document.createElement('div');
-      body.className = 'item-body';
-
-      const nameInput = document.createElement('input');
-      nameInput.type = 'text';
-      nameInput.className = 'item-name-input';
-      nameInput.value = item.name;
-      nameInput.addEventListener('input', () => {
-        item.name = nameInput.value;
-        saveState();
-      });
-
-      const meta = document.createElement('div');
-      meta.className = 'item-meta';
-
-      const typePill = document.createElement('button');
-      typePill.type = 'button';
-      typePill.className = `item-type-pill ${item.type}`;
-      typePill.textContent = item.type === 'income' ? 'Cobro' : 'Pago';
-      typePill.addEventListener('click', () => {
-        item.type = item.type === 'income' ? 'expense' : 'income';
-        saveState();
-        updateSummary();
-        renderList();
-      });
-
-      const dateSpan = document.createElement('span');
-      dateSpan.className = 'item-date';
-      dateSpan.textContent = formatShortDate(item.date);
-
-      meta.append(typePill, dateSpan);
-      body.append(nameInput, meta);
-
-      const amountWrap = document.createElement('div');
-      amountWrap.className = 'item-amount-wrap';
-
-      const sign = document.createElement('span');
-      sign.className = `item-amount-sign ${item.type}`;
-      sign.textContent = item.type === 'income' ? '+' : '−';
-
-      const amountInput = document.createElement('input');
-      amountInput.type = 'number';
-      amountInput.step = '0.01';
-      amountInput.min = '0';
-      amountInput.inputMode = 'decimal';
-      amountInput.className = `item-amount-input ${item.type}`;
-      amountInput.value = item.amount;
-      amountInput.addEventListener('input', () => {
-        const val = parseFloat(amountInput.value);
-        item.amount = Number.isNaN(val) ? 0 : Math.abs(val);
-        saveState();
-        updateSummary();
-      });
-
-      const euro = document.createElement('span');
-      euro.className = 'item-euro';
-      euro.textContent = '€';
-
-      amountWrap.append(sign, amountInput, euro);
-
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'delete-btn';
-      delBtn.ariaLabel = `Eliminar ${item.name}`;
-      delBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>';
-      delBtn.addEventListener('click', () => {
-        state.items = state.items.filter((i) => i.id !== item.id);
-        saveState();
-        updateSummary();
-        renderList();
-        showToast('Eliminado');
-      });
-
-      row.append(checkBtn, body, amountWrap, delBtn);
-      itemsListEl.appendChild(row);
-    });
+  }
+  function toast(message) {
+    setText('toast',message);
+    $('toast').classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2800);
+  }
+  function element(tag,className,text) {
+    const el=document.createElement(tag);
+    if (className) el.className=className;
+    if (text!==undefined) el.textContent=text;
+    return el;
+  }
+  function button(className,text,onClick,label) {
+    const el=element('button',className,text);
+    el.type='button';
+    if (label) el.setAttribute('aria-label',label);
+    el.addEventListener('click',onClick);
+    return el;
+  }
+  function signed(id,value,plus=true) {
+    const el=$(id);
+    el.textContent=money(value,plus);
+    el.classList.toggle('positive',value>=0);
+    el.classList.toggle('negative',value<0);
+  }
+  function empty(target,message) { target.append(element('div','empty-state',message)); }
+  function choose(buttons,chosen) {
+    for(const b of buttons) {
+      const active=b===chosen;
+      b.classList.toggle('active',active);
+      b.setAttribute('aria-pressed',String(active));
+    }
   }
 
-  initialBalanceInput.value = state.initialBalance;
-  initialBalanceInput.addEventListener('input', () => {
-    const val = parseFloat(initialBalanceInput.value);
-    state.initialBalance = Number.isNaN(val) ? 0 : val;
-    saveState();
-    updateSummary();
-  });
+  function renderSummary() {
+    const s=C.calculate(state);
+    signed('finalBalance',s.estimated);
+    signed('realBalance',s.actual);
+    setText('totalIncome',money(s.all.income,true));
+    setText('totalExpense',money(-s.all.expense));
+    setText('pendingIncome',money(s.pending.income,true));
+    setText('pendingExpense',money(-s.pending.expense));
+    setText('weeklyExpense',money(s.weekly));
+    setText('monthlyExpense',money(s.monthly));
+    setText('currentMonthName',new Date().toLocaleDateString('es-ES',{month:'long'}));
+  }
+  function renderList() {
+    const search=$('searchInput').value.trim().toLocaleLowerCase('es');
+    const status=$('statusFilter').value;
+    const items=state.items.filter(x=>{
+      return (currentFilter==='all'||x.type===currentFilter) &&
+        (status==='all'||(status==='inactive'?!x.active:x.active&&x.status===status)) &&
+        (!search||(x.name+' '+x.category).toLocaleLowerCase('es').includes(search));
+    }).sort((a,b)=>b.date.localeCompare(a.date));
+    const list=$('itemsList'); list.replaceChildren();
+    setText('visibleCountLabel',items.length+' '+(items.length===1?'elemento':'elementos'));
+    if(!items.length) { empty(list,search||status!=='all'||currentFilter!=='all'?'No hay movimientos que coincidan.':'Aún no hay movimientos. Pulsa + para añadir uno.'); return; }
+    for(const item of items) {
+      const row=element('div','item-row'+(item.active?'':' inactive'));
+      const check=button('check-btn '+(item.active?'checked '+item.type:''),item.active?'✓':'',()=>{
+        item.active=!item.active;commit();
+      },(item.active?'Excluir del cálculo: ':'Incluir en el cálculo: ')+item.name);
+      check.setAttribute('aria-pressed',String(item.active));
+      const body=button('item-body item-edit','',()=>openMovement(item),'Editar '+item.name);
+      body.append(element('span','item-name',item.name));
+      const meta=element('div','item-meta');
+      meta.append(element('span','item-type-pill '+item.type,item.type==='income'?'Cobro':'Pago'),element('span','item-date',C.shortDate(item.date)));
+      if(item.seriesId) meta.append(element('span','repeat-mark','↻'));
+      body.append(meta,element('span','item-category',item.category));
+      const right=element('div','item-right');
+      right.append(button('row-amount '+(item.type==='income'?'green-text':'red-text'),money(C.cents(item.amount)*(item.type==='income'?1:-1),true),()=>openMovement(item),'Editar importe de '+item.name));
+      const statusBtn=button('status-pill '+(item.status==='done'?'done':'pending'),item.status==='done'?'Realizado':'Pendiente',()=>toggleStatus(item),'Cambiar estado de '+item.name);
+      statusBtn.setAttribute('aria-pressed',String(item.status==='done'));
+      right.append(statusBtn);
+      row.append(check,body,right);list.append(row);
+    }
+  }
+  function toggleStatus(item) {
+    if(item.status==='pending'&&item.date>C.todayISO()) {
+      confirm('¿Marcar como realizado hoy?','La fecha prevista es futura. Se cambiará a hoy y pasará a realizado.',()=>{
+        item.date=C.todayISO();item.status='done';commit();toast('Movimiento realizado');
+      },'Sí, realizado hoy',false);
+    } else {
+      item.status=item.status==='done'?'pending':'done';
+      commit();
+      toast(item.status==='done'?'Movimiento realizado':'Movimiento pendiente');
+    }
+  }
+  function monthMove(y,m,delta) {
+    const d=new Date(y,m+delta,1);
+    return [d.getFullYear(),d.getMonth()];
+  }
+  function renderCalendar() {
+    setText('calMonthTitle',C.monthLabel(calYear,calMonth));
+    const monthItems=C.monthlyItems(state.items,calYear,calMonth,calMode);
+    const monthTotals=C.totals(monthItems);
+    setText('calMonthExpense',money(-monthTotals.expense));
+    setText('calMonthIncome',money(monthTotals.income,true));
+    signed('calMonthNet',monthTotals.net);
+    const dayMap=new Map();
+    for(const item of monthItems) {
+      if(!dayMap.has(item.date)) dayMap.set(item.date,[]);
+      dayMap.get(item.date).push(item);
+    }
+    const first=(new Date(calYear,calMonth,1).getDay()+6)%7;
+    const days=new Date(calYear,calMonth+1,0).getDate();
+    const grid=$('calGrid');grid.replaceChildren();
+    for(let i=0;i<first;i++)grid.append(element('div','cal-day empty'));
+    for(let day=1;day<=days;day++) {
+      const iso=C.toISO(calYear,calMonth,day);
+      const totals=C.totals(dayMap.get(iso)||[]);
+      const classes='cal-day'+(iso===C.todayISO()?' today':'')+(iso===selectedDate?' selected':'');
+      const cell=button(classes,'',()=>{selectedDate=iso;renderCalendar();},C.shortDate(iso)+', cobros '+money(totals.income)+', pagos '+money(totals.expense));
+      cell.setAttribute('aria-pressed',String(iso===selectedDate));
+      cell.append(element('span','cal-day-num',day));
+      const compact=(c,sign)=> {
+        const value=c/100;
+        return sign+(value>=1000?(value/1000).toLocaleString('es-ES',{maximumFractionDigits:1})+'k':value.toLocaleString('es-ES',{maximumFractionDigits:2}))+'€';
+      };
+      if(totals.expense) cell.append(element('span','cal-day-badge red-text',compact(totals.expense,'−')));
+      if(totals.income) cell.append(element('span','cal-day-badge green-text',compact(totals.income,'+')));
+      grid.append(cell);
+    }
+    setText('calSelectedDayLabel',C.shortDate(selectedDate));
+    const daily=dayMap.get(selectedDate)||[], dayTotals=C.totals(daily);
+    setText('dayExpenseTotal',money(-dayTotals.expense));
+    setText('dayIncomeTotal',money(dayTotals.income,true));
+    const dayList=$('calDayList');dayList.replaceChildren();
+    if(!daily.length) empty(dayList,'Sin movimientos este día.');
+    for(const x of daily) {
+      const row=button('cal-movement-row day-edit','',()=>openMovement(x),'Editar '+x.name);
+      const left=element('div','week-info');
+      left.append(element('span','cal-movement-name',x.name),element('span','week-range',x.status==='done'?'Realizado':'Pendiente'));
+      row.append(left,element('span','cal-movement-amt '+(x.type==='income'?'green-text':'red-text'),money(C.cents(x.amount)*(x.type==='income'?1:-1),true)));dayList.append(row);
+    }
+    const weekList=$('calWeeksList');weekList.replaceChildren();
+    let start=1,w=1;
+    while(start<=days) {
+      const end=Math.min(days,start+6-(w===1?first:0));
+      const total=C.totals(monthItems.filter(x=>Number(x.date.slice(-2))>=start&&Number(x.date.slice(-2))<=end));
+      const row=element('div','week-row'), left=element('div','week-info'), right=element('div','week-amounts');
+      left.append(element('span','week-title','Semana '+w),element('span','week-range',start+' – '+end+' '+new Date(calYear,calMonth,1).toLocaleString('es-ES',{month:'short'})));
+      right.append(element('span','red-text',money(-total.expense)),element('span','green-text',money(total.income,true)));
+      row.append(left,right);weekList.append(row);
+      start=end+1;w++;
+    }
+  }
+  function renderStats() {
+    setText('statsMonthTitle',C.monthLabel(statsYear,statsMonth));
+    const items=C.monthlyItems(state.items,statsYear,statsMonth,statsMode);
+    const totals=C.totals(items);
+    signed('statsNet',totals.net);
+    setText('statsIncome',money(totals.income,true));setText('statsExpense',money(-totals.expense));
+    const max=Math.max(totals.income,totals.expense,1);
+    $('statsIncomeBar').style.width=100*totals.income/max+'%';
+    $('statsExpenseBar').style.width=100*totals.expense/max+'%';
+    const list=$('categoryList');list.replaceChildren();
+    const groups=new Map();
+    for(const x of items.filter(x=>x.type==='expense')) groups.set(x.category,(groups.get(x.category)||0)+C.cents(x.amount));
+    const categories=[...groups].filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
+    if(!categories.length)empty(list,'No hay gastos para este periodo.');
+    for(const [name,amount] of categories) {
+      const row=element('div','category-row'), heading=element('div','compare-row'), track=element('div','bar-track');
+      heading.append(element('span','',name),element('strong','',money(amount)));
+      const bar=element('div','bar blue-bar');bar.style.width=100*amount/totals.expense+'%';track.append(bar);
+      row.append(heading,track,element('span','category-percent',(100*amount/totals.expense).toLocaleString('es-ES',{maximumFractionDigits:1})+' %'));list.append(row);
+    }
+    const trend=$('trendList');trend.replaceChildren();
+    const points=[];
+    for(let delta=-5;delta<=0;delta++) {
+      const [y,m]=monthMove(statsYear,statsMonth,delta);
+      points.push({label:new Date(y,m,1).toLocaleString('es-ES',{month:'short',year:'2-digit'}),net:C.totals(C.monthlyItems(state.items,y,m,statsMode)).net});
+    }
+    const maxNet=Math.max(1,...points.map(x=>Math.abs(x.net)));
+    for(const p of points) {
+      const row=element('div','trend-row');row.append(element('span','trend-label',p.label));
+      const track=element('div','trend-track'),bar=element('div','trend-bar '+(p.net<0?'negative-bar':'positive-bar'));
+      bar.style.width=(50*Math.abs(p.net)/maxNet)+'%';track.append(bar);
+      row.append(track,element('strong',p.net<0?'red-text':'green-text',money(p.net,true)));trend.append(row);
+    }
+  }
+  function renderRecurrences() {
+    const list=$('recurrenceList');list.replaceChildren();
+    if(!state.rules.length)empty(list,'No hay movimientos recurrentes.');
+    for(const rule of state.rules) {
+      const row=element('div','week-row'), info=element('div','week-info');
+      info.append(element('span','week-title',rule.name),element('span','week-range',C.REPEATS[rule.frequency]+' · '+money(C.cents(rule.amount))+' · Próxima generación: '+C.shortDate(C.recurrenceDate(rule,rule.nextIndex))));
+      row.append(info,button('small-btn red-text','Detener',()=>confirm('¿Detener repetición?','No se generarán nuevas ocurrencias. Los movimientos ya creados se conservarán.',()=>{
+        state.rules=state.rules.filter(x=>x.id!==rule.id);commit();toast('Repetición detenida');openSettings();
+      },'Detener')));list.append(row);
+    }
+  }
+  function commit() {
+    C.generateRecurring(state);
+    const ok=saveState();
+    renderSummary();renderList();renderCalendar();renderStats();renderRecurrences();
+    return ok;
+  }
+  function switchTab(tab,scroll=true) {
+    currentTab=tab;
+    for(const name of ['Movements','Calendar','Stats']) {
+      $('view'+name).classList.toggle('hidden',name!==tab);
+      $('tab'+name).classList.toggle('active',name===tab);
+      if(name===tab)$('tab'+name).setAttribute('aria-current','page');else $('tab'+name).removeAttribute('aria-current');
+    }
+    if(tab==='Calendar')renderCalendar();
+    if(tab==='Stats')renderStats();
+    if(scroll)window.scrollTo(0,0);
+  }
 
-  addForm.addEventListener('submit', (e) => {
+  function openDialog(id) {
+    if(!openedSheet)lastFocus=document.activeElement;
+    if(openedSheet&&openedSheet!==$(id)) {openedSheet.classList.remove('open');openedSheet.hidden=true;}
+    openedSheet=$(id);openedSheet.hidden=false;
+    // Flush layout before animation, including Safari.
+    void openedSheet.offsetHeight;
+    openedSheet.classList.add('open');$('sheetBackdrop').classList.add('open');
+    document.body.classList.add('modal-open');
+    const close=openedSheet.querySelector('[data-close]');
+    if(close)close.focus({preventScroll:true});
+  }
+  function closeDialog() {
+    if(openedSheet) {openedSheet.classList.remove('open');openedSheet.hidden=true;openedSheet=null;}
+    $('sheetBackdrop').classList.remove('open');document.body.classList.remove('modal-open');
+    if(lastFocus&&document.contains(lastFocus))lastFocus.focus({preventScroll:true});
+    lastFocus=null;confirmAction=null;
+  }
+  function selectType(type) {
+    selectedType=type;
+    for(const b of $$('[data-type]')) {
+      const active=b.dataset.type===type;
+      b.classList.toggle('active',active);b.classList.toggle('income',active&&type==='income');b.classList.toggle('expense',active&&type==='expense');b.setAttribute('aria-pressed',String(active));
+    }
+  }
+  function openMovement(item=null) {
+    editingId=item?item.id:null;
+    setText('sheetTitle',item?'Editar movimiento':'Nuevo movimiento');
+    setText('saveMovementBtn',item?'Guardar cambios':'Añadir movimiento');
+    $('newConcept').value=item?item.name:'';
+    $('newAmount').value=item?item.amount:'';
+    $('newDate').value=item?item.date:currentTab==='Calendar'?selectedDate:C.todayISO();
+    $('newCategory').value=item?item.category:C.CATEGORIES[0];
+    $('newStatus').value=item?item.status:'pending';
+    $('newRepeat').value='none';
+    $('recurrenceField').classList.toggle('hidden',!!item);
+    $('recurrenceNote').classList.add('hidden');$('deleteMovementBtn').classList.toggle('hidden',!item);$('formError').classList.add('hidden');
+    selectType(item?item.type:'income');openDialog('sheet');
+  }
+  function openSettings() {renderRecurrences();openDialog('settingsSheet');}
+  function confirm(title,message,action,label='Confirmar',danger=true) {
+    setText('confirmTitle',title);setText('confirmMessage',message);setText('confirmBtn',label);
+    $('confirmBtn').classList.toggle('danger-btn',danger);confirmAction=action;openDialog('confirmSheet');
+  }
+  function formError(message) {setText('formError',message);$('formError').classList.remove('hidden');}
+  $('movementForm').addEventListener('submit',e=>{
     e.preventDefault();
-    const name = newConceptInput.value.trim();
-    const amount = parseFloat(newAmountInput.value);
-    const date = newDateInput.value || getTodayISO();
-    if (!name || Number.isNaN(amount)) return;
+    const name=$('newConcept').value.trim(),amount=Number($('newAmount').value),date=$('newDate').value,status=$('newStatus').value,category=$('newCategory').value,frequency=$('newRepeat').value;
+    if(!name||!C.validAmount(amount)||amount<0.01||!C.parseDate(date)) {formError('Introduce un concepto, una fecha válida y un importe mayor que cero.');return;}
+    if(status==='done'&&date>C.todayISO()) {formError('Una fecha futura debe estar pendiente. Cambia la fecha para marcarla como realizada.');return;}
+    const fields={name,type:selectedType,amount:C.euro(C.cents(amount)),date,status,category:C.CATEGORIES.includes(category)?category:C.CATEGORIES[0]};
+    if(editingId) {
+      const item=state.items.find(x=>x.id===editingId);
+      if(item)Object.assign(item,fields);
+    } else {
+      const ruleId=frequency!=='none'?C.uid():null;
+      state.items.unshift({id:ruleId?ruleId+':0':C.uid(),...fields,active:true,seriesId:ruleId});
+      if(ruleId)state.rules.push({id:ruleId,name,type:selectedType,amount:fields.amount,category:fields.category,startDate:date,frequency,nextIndex:1});
+    }
+    if(currentTab==='Calendar') {
+      const d=C.parseDate(date);calYear=d.getFullYear();calMonth=d.getMonth();selectedDate=date;
+    }
+    closeDialog();const ok=commit();toast(ok?(editingId?'Cambios guardados':'Movimiento añadido'):'Cambios en memoria; exporta una copia.');
+  });
+  $('deleteMovementBtn').addEventListener('click',()=>{
+    const item=state.items.find(x=>x.id===editingId);if(!item)return;
+    confirm('¿Eliminar movimiento?','Se eliminará '+item.name+'. Si pertenece a una repetición, las siguientes ocurrencias seguirán generándose.',()=>{
+      state.items=state.items.filter(x=>x.id!==item.id);commit();toast('Movimiento eliminado');
+    },'Eliminar');
+  });
+  $('confirmBtn').addEventListener('click',()=>{const action=confirmAction;closeDialog();if(action)action();});
+  $('resetBtn').addEventListener('click',()=>confirm('¿Reiniciar todos los datos?','Se borrarán todos los movimientos, las repeticiones y el saldo inicial. Exporta una copia antes si quieres recuperarlos.',()=>{
+    state=C.emptyState();storageBlocked=false;$('initialBalanceInput').value=0;commit();toast('Datos reiniciados');
+  },'Borrar todo'));
 
-    state.items.unshift({
-      id: Date.now().toString() + Math.random().toString(16).slice(2, 6),
-      name,
-      type: selectedNewType,
-      amount: Math.abs(amount),
-      active: true,
-      date
-    });
-
-    newConceptInput.value = '';
-    newAmountInput.value = '';
-    closeAllSheets();
-    saveState();
-    updateSummary();
-    renderList();
-    showToast('Añadido');
+  $('exportBtn').addEventListener('click',()=>{
+    const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob),link=element('a','');
+    link.href=url;link.download='cobros-y-pagos-'+C.todayISO()+'.json';
+    document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);toast('Copia preparada');
+  });
+  $('importBtn').addEventListener('click',()=>$('importFile').click());
+  $('importFile').addEventListener('change',async e=>{
+    const file=e.target.files[0];e.target.value='';if(!file)return;
+    try {
+      if(file.size>20*1024*1024)throw new Error('La copia es demasiado grande.');
+      const text=await file.text();const next=C.normalizeState(JSON.parse(text));
+      confirm('¿Restaurar copia?','Se sustituirán todos los datos actuales por los de la copia ('+next.items.length+' movimientos). Exporta antes los actuales si quieres conservarlos.',()=>{
+        state=next;storageBlocked=false;$('initialBalanceInput').value=state.initialBalance;const ok=commit();toast(ok?'Copia restaurada':'Copia cargada en memoria; exporta una copia.');
+      },'Restaurar copia',false);
+    } catch(error) {toast('No se pudo importar: copia no válida.');}
   });
 
-  segBtns.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      segBtns.forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      currentFilter = btn.dataset.filter;
-      renderList();
-    });
+  // Navegación, formularios y persistencia.
+  for(const category of C.CATEGORIES) {
+    const option=element('option','',category);option.value=category;$('newCategory').append(option);
+  }
+  $('openSheetBtn').addEventListener('click',()=>openMovement());
+  $('settingsBtn').addEventListener('click',openSettings);
+  $('sheetBackdrop').addEventListener('click',closeDialog);
+  $$('[data-close]').forEach(x=>x.addEventListener('click',closeDialog));
+  document.addEventListener('keydown',e=>{
+    if(!openedSheet)return;
+    if(e.key==='Escape'){e.preventDefault();closeDialog();return;}
+    if(e.key==='Tab') {
+      const focusable=[...openedSheet.querySelectorAll('button,input,select,summary,[tabindex="0"]')].filter(el=>!el.disabled&&!el.hidden&&el.getClientRects().length);
+      if(!focusable.length)return;
+      const first=focusable[0],last=focusable[focusable.length-1];
+      if(e.shiftKey&&(document.activeElement===first||!openedSheet.contains(document.activeElement))) {e.preventDefault();last.focus();}
+      else if(!e.shiftKey&&(document.activeElement===last||!openedSheet.contains(document.activeElement))) {e.preventDefault();first.focus();}
+    }
   });
-
-  initTheme();
-  updateSummary();
-  renderList();
-  renderCalendar();
+  $$('[data-type]').forEach(x=>x.addEventListener('click',()=>selectType(x.dataset.type)));
+  $('newRepeat').addEventListener('change',()=>$('recurrenceNote').classList.toggle('hidden',$('newRepeat').value==='none'));
+  $$('[data-tab]').forEach(x=>x.addEventListener('click',()=>switchTab(x.dataset.tab)));
+  $$('[data-filter]').forEach(x=>x.addEventListener('click',()=>{choose($$('[data-filter]'),x);currentFilter=x.dataset.filter;renderList();}));
+  $$('[data-cal-mode]').forEach(x=>x.addEventListener('click',()=>{choose($$('[data-cal-mode]'),x);calMode=x.dataset.calMode;renderCalendar();}));
+  $$('[data-stats-mode]').forEach(x=>x.addEventListener('click',()=>{choose($$('[data-stats-mode]'),x);statsMode=x.dataset.statsMode;renderStats();}));
+  $('searchInput').addEventListener('input',renderList);$('statusFilter').addEventListener('change',renderList);
+  $('calPrevBtn').addEventListener('click',()=>moveCalendar(-1));$('calNextBtn').addEventListener('click',()=>moveCalendar(1));
+  function moveCalendar(delta) {[calYear,calMonth]=monthMove(calYear,calMonth,delta);selectedDate=C.toISO(calYear,calMonth,1);renderCalendar();}
+  $('calTodayBtn').addEventListener('click',()=>{const d=new Date();calYear=d.getFullYear();calMonth=d.getMonth();selectedDate=C.todayISO();renderCalendar();});
+  $('statsPrev').addEventListener('click',()=>{[statsYear,statsMonth]=monthMove(statsYear,statsMonth,-1);renderStats();});
+  $('statsNext').addEventListener('click',()=>{[statsYear,statsMonth]=monthMove(statsYear,statsMonth,1);renderStats();});
+  $('initialBalanceInput').value=state.initialBalance;
+  $('initialBalanceInput').addEventListener('input',()=>{
+    const val=Number($('initialBalanceInput').value);
+    if(!C.validAmount(val,true))return;
+    state.initialBalance=C.euro(C.cents(val));saveState();renderSummary();
+  });
+  $('initialBalanceInput').addEventListener('change',()=>{
+    const val=Number($('initialBalanceInput').value);
+    if(!C.validAmount(val,true))toast('Importe no válido');
+    $('initialBalanceInput').value=state.initialBalance;renderSummary();
+  });
+  function theme(value) {
+    document.documentElement.dataset.theme=value;
+    $('themeToggle').setAttribute('aria-label',value==='dark'?'Activar modo claro':'Activar modo oscuro');
+  }
+  let savedTheme=null;try{savedTheme=localStorage.getItem(THEME_KEY);}catch(error){}
+  theme(savedTheme==='dark'||savedTheme==='light'?savedTheme:window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+  $('themeToggle').addEventListener('click',()=>{
+    const next=document.documentElement.dataset.theme==='dark'?'light':'dark';theme(next);
+    try{localStorage.setItem(THEME_KEY,next);}catch(error){}
+  });
+  const generated=C.generateRecurring(state);
+  if(migrated||generated)saveState();
+  renderSummary();renderList();renderCalendar();renderStats();renderRecurrences();switchTab('Movements',false);
+  if(migrated)toast('Datos anteriores conservados como pendientes.');
+  function refreshDate() {
+    if(document.visibilityState==='hidden')return;
+    if(C.todayISO()!==lastDay) {
+      lastDay=C.todayISO();commit();
+    }
+  }
+  document.addEventListener('visibilitychange',refreshDate);window.addEventListener('focus',refreshDate);
+  setInterval(refreshDate,60000);
+  // Ajusta la hoja al área visible cuando aparece el teclado de Safari.
+  if(window.visualViewport) {
+    const viewport=window.visualViewport;
+    const resizeSheet=()=>{
+      if(Math.abs(viewport.scale-1)>.05)return;
+      const offset=Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop);
+      document.documentElement.style.setProperty('--keyboard-offset',offset+'px');
+      document.documentElement.style.setProperty('--sheet-viewport',viewport.height+'px');
+    };
+    viewport.addEventListener('resize',resizeSheet);viewport.addEventListener('scroll',resizeSheet);resizeSheet();
+  }
+  if('serviceWorker' in navigator&&location.protocol!=='file:') {
+    window.addEventListener('load',()=>{
+      navigator.serviceWorker.register('./sw.js').then(reg=>{
+        reg.update().catch(()=>{});
+        return navigator.serviceWorker.ready;
+      }).then(()=>setText('offlineStatus','✓ Uso sin conexión preparado'))
+        .catch(error=>{setText('offlineStatus','No se ha podido preparar el modo sin conexión.');console.warn('Service Worker:',error);});
+    });
+  } else setText('offlineStatus','El modo sin conexión requiere abrir la aplicación por HTTPS.');
 })();
