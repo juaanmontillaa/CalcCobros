@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Cobros y Pagos</title>
+
+  <!-- Configuración PWA para iPhone -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Cuentas" />
+  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+
+  <style>
+    :root {
+      --bg: #f2f2f7;
+      --surface: #ffffff;
+      --surface-secondary: #e5e5ea;
+      --text: #000000;
+      --text-secondary: #8e8e93;
+      --separator: rgba(60, 60, 67, 0.14);
+
+      --income: #34c759;
+      --income-soft: rgba(52, 199, 89, 0.14);
+      --expense: #ff3b30;
+      --expense-soft: rgba(255, 59, 48, 0.12);
+      --accent: #007aff;
+
+      --card-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --safe-top: env(safe-area-inset-top, 12px);
+      --safe-bottom: env(safe-area-inset-bottom, 16px);
+    }
+
+    [data-theme="dark"] {
+      --bg: #000000;
+      --surface: #1c1c1e;
+      --surface-secondary: #2c2c2e;
+      --text: #ffffff;
+      --text-secondary: #8e8e93;
+      --separator: rgba(255, 255, 255, 0.12);
+
+      --income: #30d158;
+      --income-soft: rgba(48, 209, 88, 0.18);
+      --expense: #ff453a;
+      --expense-soft: rgba(255, 69, 58, 0.18);
+      --accent: #0a84ff;
+
+      --card-shadow: none;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+      padding-top: calc(var(--safe-top) + 12px);
+      padding-bottom: calc(var(--safe-bottom) + 90px);
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    .app {
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 0 16px;
+    }
+
+    /* Barra superior */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .topbar h1 {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+    }
+
+    .topbar-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: none;
+      background-color: var(--surface);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: var(--card-shadow);
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.92);
+      opacity: 0.7;
+    }
+
+    /* Tarjeta Héroe: Saldo Final */
+    .hero-card {
+      background-color: var(--surface);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      box-shadow: var(--card-shadow);
+      margin-bottom: 14px;
+    }
+
+    .hero-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .hero-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .initial-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background-color: var(--bg);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .initial-pill input {
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text);
+      background: transparent;
+      border: none;
+      outline: none;
+      width: 52px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hero-balance {
+      font-size: 40px;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      font-variant-numeric: tabular-nums;
+      margin-bottom: 18px;
+      transition: color 0.2s ease;
+    }
+
+    .hero-balance.positive {
+      color: var(--income);
+    }
+
+    .hero-balance.negative {
+      color: var(--expense);
+    }
+
+    .hero-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding-top: 14px;
+      border-top: 0.5px solid var(--separator);
+    }
+
+    .stat-box {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stat-title {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+    .dot.income { background-color: var(--income); }
+    .dot.expense { background-color: var(--expense); }
+
+    .stat-value {
+      font-size: 17px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-value.income { color: var(--income); }
+    .stat-value.expense { color: var(--expense); }
+
+    /* Segmented Control nativo iOS */
+    .segmented-control {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background-color: var(--surface-secondary);
+      padding: 3px;
+      border-radius: 10px;
+      margin-bottom: 14px;
+    }
+
+    .seg-btn {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 0;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
+    }
+
+    .seg-btn.active {
+      background-color: var(--surface);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+    }
+
+    /* Lista agrupada estilo iOS */
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 6px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .list-card {
+      background-color: var(--surface);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: var(--card-shadow);
+    }
+
+    .item-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 13px 16px;
+      position: relative;
+      transition: opacity 0.2s ease, background-color 0.15s ease;
+    }
+
+    .item-row:not(:last-child)::after {
+      content: "";
+      position: absolute;
+      left: 52px;
+      right: 0;
+      bottom: 0;
+      height: 0.5px;
+      background-color: var(--separator);
+    }
+
+    .item-row.inactive {
+      opacity: 0.4;
+    }
+
+    .item-row.inactive .item-name-input {
+      text-decoration: line-through;
+    }
+
+    /* Checkbox circular tipo Recordatorios */
+    .check-circle {
+      width: 24px;
+      height: 24px;
+      min-width: 24px;
+      border-radius: 50%;
+      border: 2px solid var(--separator);
+      background: transparent;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: #fff;
+      transition: all 0.2s ease;
+    }
+
+    .check-circle.checked.income {
+      background-color: var(--income);
+      border-color: var(--income);
+    }
+
+    .check-circle.checked.expense {
+      background-color: var(--expense);
+      border-color: var(--expense);
+    }
+
+    .item-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .item-name-input {
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--text);
+      background: transparent;
+      border: none;
+      outline: none;
+      width: 100%;
+      padding: 0;
+    }
+
+    .item-type-tag {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      background: none;
+      border: none;
+      padding: 0;
+      text-align: left;
+      width: fit-content;
+      cursor: pointer;
+      margin-top: 1px;
+    }
+
+    .item-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .amount-box {
+      display: flex;
+      align-items: center;
+      font-weight: 600;
+      font-size: 16px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .amount-box.income { color: var(--income); }
+    .amount-box.expense { color: var(--expense); }
+
+    .item-amount-input {
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 600;
+      color: inherit;
+      background: transparent;
+      border: none;
+      outline: none;
+      width: 62px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .delete-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      opacity: 0.45;
+      padding: 6px;
+      margin-right: -6px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .delete-btn:active {
+      color: var(--expense);
+      opacity: 1;
+    }
+
+    .empty-state {
+      padding: 40px 20px;
+      text-align: center;
+      color: var(--text-secondary);
+      font-size: 15px;
+    }
+
+    /* Botón flotante (+) */
+    .fab {
+      position: fixed;
+      right: 20px;
+      bottom: calc(var(--safe-bottom) + 18px);
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background-color: var(--accent);
+      color: #ffffff;
+      border: none;
+      box-shadow: 0 8px 24px rgba(0, 122, 255, 0.38);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 50;
+      transition: transform 0.18s cubic-bezier(0.25, 0.8, 0.25, 1);
+    }
+
+    .fab:active {
+      transform: scale(0.9);
+    }
+
+    /* Modal Bottom Sheet estilo iOS */
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      background-color: rgba(0, 0, 0, 0.4);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+      z-index: 100;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .sheet-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .sheet {
+      width: 100%;
+      max-width: 520px;
+      background-color: var(--surface);
+      border-radius: 24px 24px 0 0;
+      padding: 12px 20px calc(var(--safe-bottom) + 20px);
+      transform: translateY(100%);
+      transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .sheet-backdrop.open .sheet {
+      transform: translateY(0);
+    }
+
+    .sheet-handle {
+      width: 36px;
+      height: 5px;
+      border-radius: 99px;
+      background-color: var(--surface-secondary);
+      margin: 0 auto 16px;
+    }
+
+    .sheet-title {
+      font-size: 18px;
+      font-weight: 700;
+      text-align: center;
+      margin-bottom: 18px;
+    }
+
+    .sheet-field {
+      margin-bottom: 14px;
+    }
+
+    .sheet-field label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+    }
+
+    .sheet-input {
+      width: 100%;
+      font-family: inherit;
+      font-size: 16px;
+      padding: 13px 14px;
+      border-radius: 12px;
+      border: none;
+      background-color: var(--bg);
+      color: var(--text);
+      outline: none;
+    }
+
+    .type-picker {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .type-option {
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      padding: 11px;
+      border-radius: 12px;
+      border: 2px solid transparent;
+      background-color: var(--bg);
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .type-option.active.income {
+      background-color: var(--income-soft);
+      color: var(--income);
+      border-color: var(--income);
+    }
+
+    .type-option.active.expense {
+      background-color: var(--expense-soft);
+      color: var(--expense);
+      border-color: var(--expense);
+    }
+
+    .sheet-submit {
+      width: 100%;
+      margin-top: 8px;
+      padding: 15px;
+      border-radius: 14px;
+      border: none;
+      background-color: var(--accent);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .sheet-submit:active {
+      opacity: 0.85;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      top: calc(var(--safe-top) + 12px);
+      left: 50%;
+      transform: translateX(-50%) translateY(-20px);
+      background-color: rgba(28, 28, 30, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 200;
+      white-space: nowrap;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Cabecera -->
+    <header class="topbar">
+      <h1>Cuentas</h1>
+      <div class="topbar-actions">
+        <button id="themeToggle" class="icon-btn" aria-label="Cambiar tema">
+          <svg id="themeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+        <button id="resetBtn" class="icon-btn" aria-label="Restaurar valores base" title="Restaurar base">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="1 4 1 10 7 10"></polyline>
+            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Tarjeta Principal -->
+    <section class="hero-card">
+      <div class="hero-top">
+        <span class="hero-label">Saldo Final Estimado</span>
+        <label class="initial-pill">
+          Inicial
+          <input type="number" id="initialBalanceInput" inputmode="decimal" step="0.01" value="13" />
+          €
+        </label>
+      </div>
+      <div id="finalBalance" class="hero-balance negative">-7,00 €</div>
+
+      <div class="hero-stats">
+        <div class="stat-box">
+          <span class="stat-title"><span class="dot income"></span> Cobros (<span id="incomeCount">4</span>)</span>
+          <span id="totalIncome" class="stat-value income">+172,00 €</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-title"><span class="dot expense"></span> Pagos (<span id="expenseCount">6</span>)</span>
+          <span id="totalExpense" class="stat-value expense">-192,00 €</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Filtros -->
+    <div class="segmented-control" role="tablist">
+      <button class="seg-btn active" data-filter="all" role="tab">Todos</button>
+      <button class="seg-btn" data-filter="income" role="tab">Cobros</button>
+      <button class="seg-btn" data-filter="expense" role="tab">Pagos</button>
+    </div>
+
+    <!-- Lista -->
+    <div class="section-header">
+      <span>Movimientos</span>
+      <span id="visibleCountLabel">10 elementos</span>
+    </div>
+
+    <div id="itemsList" class="list-card"></div>
+  </div>
+
+  <!-- Botón flotante para añadir -->
+  <button id="openSheetBtn" class="fab" aria
