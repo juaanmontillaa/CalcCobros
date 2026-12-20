@@ -19,7 +19,7 @@
 </head>
 <body>
 
-  <!-- Barra superior -->
+  <!-- Barra superior sólida -->
   <header class="topbar">
     <h1>Cobros y Pagos</h1>
     <div class="topbar-actions">
@@ -33,43 +33,128 @@
   </header>
 
   <main class="container">
-    <!-- Tarjeta Resumen Hero -->
-    <section class="hero-card" aria-label="Resumen de saldo">
-      <div class="hero-label">Saldo Final Estimado</div>
-      <div id="finalBalance" class="hero-balance negative">-7,00 €</div>
+    <!-- VISTA 1: MOVIMIENTOS -->
+    <div id="viewMovements">
+      <!-- Tarjeta Resumen Hero -->
+      <section class="hero-card" aria-label="Resumen de saldo">
+        <div class="hero-label">Saldo Final Estimado</div>
+        <div id="finalBalance" class="hero-balance negative">-7,00 €</div>
 
-      <div class="hero-metrics">
-        <div class="metric">
-          <span class="metric-label">Inicial</span>
-          <div class="initial-inline">
-            <input type="number" id="initialBalanceInput" step="0.01" inputmode="decimal" value="13" aria-label="Saldo inicial" />
-            <span>€</span>
+        <div class="hero-metrics">
+          <div class="metric">
+            <span class="metric-label">Inicial</span>
+            <div class="initial-inline">
+              <input type="number" id="initialBalanceInput" step="0.01" inputmode="decimal" value="13" aria-label="Saldo inicial" />
+              <span>€</span>
+            </div>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Cobros</span>
+            <span id="totalIncome" class="metric-value green">+172,00 €</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Pagos</span>
+            <span id="totalExpense" class="metric-value red">-192,00 €</span>
           </div>
         </div>
-        <div class="metric">
-          <span class="metric-label">Cobros</span>
-          <span id="totalIncome" class="metric-value green">+172,00 €</span>
+      </section>
+
+      <!-- Grid de Gastos por Periodo (Semana y Mes) -->
+      <section class="stats-grid" aria-label="Gastos por periodo">
+        <div class="stat-card">
+          <span class="stat-label">Gastado esta semana</span>
+          <span id="weeklyExpense" class="stat-value red">0,00 €</span>
+          <span class="stat-sub">Últimos 7 días</span>
         </div>
-        <div class="metric">
-          <span class="metric-label">Pagos</span>
-          <span id="totalExpense" class="metric-value red">-192,00 €</span>
+        <div class="stat-card">
+          <span class="stat-label">Gastado este mes</span>
+          <span id="monthlyExpense" class="stat-value red">0,00 €</span>
+          <span id="currentMonthName" class="stat-sub">Mes actual</span>
+        </div>
+      </section>
+
+      <!-- Segmented Control estilo iOS -->
+      <div class="segmented" role="tablist">
+        <button class="seg-btn active" data-filter="all">Todos</button>
+        <button class="seg-btn" data-filter="income">Cobros</button>
+        <button class="seg-btn" data-filter="expense">Pagos</button>
+      </div>
+
+      <!-- Lista de movimientos -->
+      <div class="section-header">
+        <span>Movimientos</span>
+        <span id="visibleCountLabel">10 elementos</span>
+      </div>
+      <div id="itemsList" class="list-group"></div>
+    </div>
+
+    <!-- VISTA 2: CALENDARIO -->
+    <div id="viewCalendar" class="hidden">
+      <!-- Cabecera de navegación mensual -->
+      <div class="cal-header">
+        <button id="calPrevBtn" class="cal-nav-btn" aria-label="Mes anterior">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <div id="calMonthTitle" class="cal-title">Diciembre 2026</div>
+        <button id="calNextBtn" class="cal-nav-btn" aria-label="Mes siguiente">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      </div>
+
+      <!-- Resumen del mes completo seleccionado -->
+      <div class="cal-month-summary">
+        <div class="cal-summary-box">
+          <span>Gastado</span>
+          <strong id="calMonthExpense" style="color:var(--red)">0,00 €</strong>
+        </div>
+        <div class="cal-summary-box">
+          <span>Cobrado</span>
+          <strong id="calMonthIncome" style="color:var(--green)">0,00 €</strong>
+        </div>
+        <div class="cal-summary-box">
+          <span>Balance</span>
+          <strong id="calMonthNet">0,00 €</strong>
         </div>
       </div>
-    </section>
 
-    <!-- Filtros Segmentados -->
-    <div class="segmented" role="tablist">
-      <button class="seg-btn active" data-filter="all">Todos</button>
-      <button class="seg-btn" data-filter="income">Cobros</button>
-      <button class="seg-btn" data-filter="expense">Pagos</button>
-    </div>
+      <!-- Cuadrícula del calendario (Lunes a Domingo) -->
+      <div class="cal-card">
+        <div class="cal-weekdays">
+          <span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span>
+        </div>
+        <div id="calGrid" class="cal-grid"></div>
+      </div>
 
-    <!-- Encabezado y Lista -->
-    <div class="section-header">
-      <span>Movimientos</span>
-      <span id="visibleCountLabel">10 elementos</span>
+      <!-- Detalle del día seleccionado -->
+      <div class="cal-section-spacer">
+        <div class="section-header">
+          <span>Detalle del día</span>
+          <span id="calSelectedDayLabel">20 dic</span>
+        </div>
+        <div class="list-group">
+          <div class="day-detail-totals">
+            <div class="day-total-pill">
+              <span>Gastado</span>
+              <strong id="dayExpenseTotal" style="color:var(--red)">0,00 €</strong>
+            </div>
+            <div class="day-total-pill">
+              <span>Cobrado</span>
+              <strong id="dayIncomeTotal" style="color:var(--green)">0,00 €</strong>
+            </div>
+          </div>
+          <div id="calDayList"></div>
+        </div>
+      </div>
+
+      <!-- Resumen por semanas -->
+      <div class="cal-section-spacer">
+        <div class="section-header">
+          <span>Resumen por semanas</span>
+          <span id="calWeeksLabel">Mes completo</span>
+        </div>
+        <div id="calWeeksList" class="list-group"></div>
+      </div>
     </div>
-    <div id="itemsList" class="list-group"></div>
   </main>
 
   <!-- Botón flotante para añadir -->
@@ -77,8 +162,23 @@
     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
   </button>
 
-  <!-- Bottom Sheet para nuevo movimiento -->
+  <!-- Barra de pestañas inferior estilo iOS -->
+  <div class="tab-bar-bg"></div>
+  <nav class="tab-bar" aria-label="Navegación principal">
+    <button id="tabMovements" class="tab-item active" type="button">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+      <span>Movimientos</span>
+    </button>
+    <button id="tabCalendar" class="tab-item" type="button">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      <span>Calendario</span>
+    </button>
+  </nav>
+
+  <!-- Backdrop compartido para Bottom Sheets -->
   <div id="sheetBackdrop" class="sheet-backdrop"></div>
+
+  <!-- Bottom Sheet para nuevo movimiento -->
   <div id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
     <div class="sheet-handle"></div>
     <div id="sheetTitle" class="sheet-title">Nuevo movimiento</div>
@@ -88,12 +188,26 @@
         <button type="button" class="type-choice" data-type="expense">− Pago</button>
       </div>
       <input type="text" id="newConcept" class="ios-input" placeholder="Concepto (ej. Regalo)" required />
-      <input type="number" id="newAmount" class="ios-input" placeholder="Importe en €" step="0.01" min="0" inputmode="decimal" required />
+      <div class="form-row-2">
+        <input type="number" id="newAmount" class="ios-input" placeholder="Importe €" step="0.01" min="0" inputmode="decimal" required />
+        <input type="date" id="newDate" class="ios-input" aria-label="Fecha del movimiento" required />
+      </div>
       <button type="submit" class="submit-btn">Añadir movimiento</button>
     </form>
   </div>
 
-  <!-- Toast -->
+  <!-- Bottom Sheet de confirmación de reinicio -->
+  <div id="resetSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="resetSheetTitle">
+    <div class="sheet-handle"></div>
+    <div id="resetSheetTitle" class="sheet-title">¿Reiniciar todo a 0 €?</div>
+    <p class="sheet-desc">Se borrarán todos los movimientos y el saldo inicial volverá a 0 €. Esta acción no se puede deshacer.</p>
+    <div class="sheet-form">
+      <button type="button" id="confirmResetBtn" class="submit-btn danger-btn">Sí, borrar todo</button>
+      <button type="button" id="cancelResetBtn" class="submit-btn cancel-btn">Cancelar</button>
+    </div>
+  </div>
+
+  <!-- Toast discreto -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="app.js"></script>
